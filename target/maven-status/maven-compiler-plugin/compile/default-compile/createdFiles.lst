@@ -1,0 +1,3 @@
+com\mass\inventario\config\ConexionBD.class
+com\mass\inventario\JakartaRestConfiguration.class
+com\mass\inventario\resources\JakartaEE10Resource.class

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventario | Tiendas Mass</title>
+  <link rel="stylesheet" href="inventario.css">
+  <script src="inventario.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span aria-hidden="true">M</span><div>Tiendas Mass<small>Control de tienda</small></div></div>
+    <nav ariaF-label="Operaciones de tienda">
+      <button type="button" data-view="inventario" aria-current="page">Inventario</button>
+      <button type="button" data-view="alertas">Alertas de vencimiento</button>
+      <button type="button" data-view="movimientos">Movimientos</button>
+    </nav>
+  </aside>
+  <main>
+    <header class="hero">
+      <div><p>OPERACIONES DE TIENDA</p><h1 id="page-title">Inventario</h1><div id="page-description">Controla los lotes y el stock de almacén y sala.</div></div>
+      <button id="new-movement" class="primary" type="button">+ Registrar movimiento</button>
+    </header>
+    <section class="metrics" aria-label="Resumen de inventario">
+      <article><span>Lotes con stock</span><strong id="lot-count">0</strong></article>
+      <article><span>Unidades en tienda</span><strong id="unit-count">0</strong></article>
+      <article class="attention"><span>Lotes por revisar</span><strong id="alert-count">0</strong></article>
+    </section>
+    <p id="feedback" role="status"></p>
+    <section class="panel" aria-labelledby="table-title">
+      <div class="panel-header">
+        <div><h2 id="table-title">Stock por lote</h2><p id="table-description">Encuentra un producto y revisa su disponibilidad.</p></div>
+        <div class="filters" id="filters">
+          <label><span>Buscar</span><input id="search" type="search" placeholder="Producto o código de lote"></label>
+          <label><span>Estado</span><select id="status-filter">
+            <option value="">Todos los estados</option><option>Vigente</option><option>Por vencer</option><option>Vencido</option><option>Sin stock</option>
+          </select></label>
+        </div>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="table-title">
+        <table><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
+      </div>
+      <div class="panel-footer" id="row-count"></div>
+    </section>
+  </main>
+  <dialog id="movement-dialog" aria-labelledby="dialog-title">
+    <form id="movement-form">
+      <div class="dialog-header"><h2 id="dialog-title">Registrar movimiento</h2><button type="button" id="close-dialog" aria-label="Cerrar">×</button></div>
+      <label>Operación<select id="movement-type"><option value="traslado">Traslado a sala</option><option value="retiro">Retiro de mercadería</option></select></label>
+      <label>Lote<select id="movement-lot" required></select></label>
+      <label>Ubicación de origen<select id="movement-origin"><option value="almacen">Almacén</option><option value="sala">Sala</option></select></label>
+      <label>Cantidad<input id="movement-quantity" type="number" min="1" step="1" required></label>
+      <label id="reason-label" hidden>Motivo<input id="movement-reason" maxlength="100" placeholder="Ej. Producto vencido"></label>
+      <p id="movement-error" role="alert"></p>
+      <button type="submit" class="primary">Guardar movimiento</button>
+    </form>
+  </dialog>
+</body>
+</html>
