@@ -10,14 +10,14 @@ public final class ConexionBD {
     }
 
     public static Connection obtenerConexion() throws SQLException {
-        String url = System.getenv("jdbc:mysql://w0ezmn.h.filess.io:3307/bd_tiendasmass_ad_singmileit?sslMode=VERIFY_IDENTITY");
-        String usuario = System.getenv("bd_tiendasmass_ad_singmileit");
-        String clave = System.getenv("ff778e35c5249e9c3a2d90cdbf0d854ef06fd954");
+        String url = System.getenv("MASS_DB_URL");
+        String usuario = System.getenv("MASS_DB_USER");
+        String clave = System.getenv("MASS_DB_PASS");
 
         if (url == null || !url.startsWith("jdbc:mysql://")
                 || usuario == null || usuario.isBlank() || clave == null) {
             throw new SQLException(
-                    "Configura MASS_DB_URL, MASS_DB_USER y MASS_DB_PASS en el entorno de Tomcat."
+                    "Configura MASS_DB_URL, MASS_DB_USER y MASS_DB_PASS en el entorno del servidor."
             );
         }
 
