@@ -1,43 +1,28 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const storageKey = "mass-inventario-demo-v1";
 const locations = { almacen: "Almacén", sala: "Sala" };
-const dateFormat = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium" });
+const dateFormat = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "America/Lima" });
 const numberFormat = new Intl.NumberFormat("es-PE");
 const alertDays = 15;
 
+const apiUrl = "api/inventario";
+const dayMs = 86_400_000;
+const limaOffset = 5 * 60 * 60 * 1000;
+let state = { lots: [], movements: [], editable: false };
+let saving = false;
+
 function dateFromToday(days) {
-  const date = new Date();
-  date.setHours(12, 0, 0, 0);
-  date.setDate(date.getDate() + days);
-  return date.getTime();
+  return (Math.floor((Date.now() - limaOffset) / dayMs) + days) * dayMs + limaOffset;
 }
 
-function createDemo() {
-  return {
-    lots: [
-      { code: "L-1042", product: "Yogurt de fresa", expiration: dateFromToday(3), almacen: 24, sala: 12 },
-      { code: "L-1043", product: "Leche evaporada", expiration: dateFromToday(90), almacen: 48, sala: 18 },
-      { code: "L-1044", product: "Pan integral", expiration: dateFromToday(-1), almacen: 4, sala: 6 },
-      { code: "L-1045", product: "Queso fresco", expiration: dateFromToday(12), almacen: 15, sala: 8 },
-      { code: "L-1046", product: "Arroz extra", expiration: dateFromToday(180), almacen: 60, sala: 22 },
-    ],
-    movements: [],
-  };
+async function loadInventory() {
+  const response = await fetch(apiUrl);
+  if (!response.ok) throw new Error("No se pudo consultar MySQL. Revisa la configuración y el esquema.");
+  state = await response.json();
+  render();
 }
 
-function loadDemo() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved?.lots) && Array.isArray(saved?.movements)) return saved;
-  } catch {
-    // The demo can start even when stored data is unavailable.
-  }
-  return createDemo();
-}
-
-let state = loadDemo();
 let view = "inventario";
 const dialog = byId("movement-dialog");
 const submitButton = byId("movement-form").querySelector('button[type="submit"]');
@@ -46,6 +31,7 @@ const total = (lot) => lot.almacen + lot.sala;
 
 function status(lot) {
   if (!total(lot)) return "Sin stock";
+  if (lot.expiration == null) return "Sin fecha";
   if (lot.expiration < dateFromToday(0)) return "Vencido";
   return lot.expiration <= dateFromToday(alertDays) ? "Por vencer" : "Vigente";
 }
@@ -101,7 +87,7 @@ function render() {
   byId("lot-count").textContent = state.lots.filter((lot) => total(lot) > 0).length;
   byId("unit-count").textContent = numberFormat.format(state.lots.reduce((sum, lot) => sum + total(lot), 0));
   byId("alert-count").textContent = state.lots.filter(needsReview).length;
-  byId("new-movement").disabled = !state.lots.some((lot) => total(lot) > 0);
+  byId("new-movement").disabled = !state.editable || !state.lots.some((lot) => total(lot) > 0);
 
   const head = byId("table-head");
   const body = byId("table-body");
@@ -129,7 +115,7 @@ function render() {
       const badge = document.createElement("span");
       badge.className = ["pill", statusClasses[label]].filter(Boolean).join(" ");
       badge.textContent = label;
-      return [lot.product, lot.code, dateFormat.format(lot.expiration), lot.almacen, lot.sala, badge];
+      return [lot.product, lot.code, lot.expiration == null ? "—" : dateFormat.format(lot.expiration), lot.almacen, lot.sala, badge];
     });
   }
 
@@ -149,12 +135,12 @@ function updateMovementForm() {
   origin.disabled = !isRetirement;
   byId("reason-label").hidden = !isRetirement;
   byId("movement-reason").required = isRetirement;
-  const lot = state.lots.find((item) => item.code === byId("movement-lot").value);
+  const lot = state.lots.find((item) => String(item.id) === byId("movement-lot").value);
   const available = lot?.[origin.value] ?? 0;
   const quantityInput = byId("movement-quantity");
   quantityInput.max = available;
   quantityInput.placeholder = "Disponible: " + available;
-  submitButton.disabled = available === 0;
+  submitButton.disabled = saving || available === 0;
   byId("movement-error").textContent = available ? "" : "Este lote no tiene stock en la ubicación elegida.";
 }
 
@@ -170,9 +156,9 @@ byId("new-movement").addEventListener("click", () => {
   byId("movement-form").reset();
   const lots = state.lots.filter((lot) => total(lot) > 0);
   byId("movement-lot").replaceChildren(...lots.map((lot) =>
-    new Option(lot.product + " · " + lot.code, lot.code)));
+    new Option(lot.product + " · " + lot.code, String(lot.id))));
   const withStockInWarehouse = lots.find((lot) => lot.almacen > 0);
-  if (withStockInWarehouse) byId("movement-lot").value = withStockInWarehouse.code;
+  if (withStockInWarehouse) byId("movement-lot").value = String(withStockInWarehouse.id);
   else {
     byId("movement-type").value = "retiro";
     byId("movement-origin").value = "sala";
@@ -184,45 +170,53 @@ byId("close-dialog").addEventListener("click", () => dialog.close());
 ["movement-type", "movement-lot", "movement-origin"].forEach((id) =>
   byId(id).addEventListener("change", updateMovementForm));
 
-byId("movement-form").addEventListener("submit", (event) => {
+byId("movement-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (saving) return;
+
   const type = byId("movement-type").value;
-  const origin = type === "traslado" ? "almacen" : byId("movement-origin").value;
-  const quantity = byId("movement-quantity").valueAsNumber;
-  const reason = type === "retiro" ? byId("movement-reason").value.trim() : "";
   const error = byId("movement-error");
-  const current = loadDemo();
-  const lot = current.lots.find((item) => item.code === byId("movement-lot").value);
+  saving = true;
+  submitButton.disabled = true;
+  error.textContent = "";
 
-  if (!lot || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > lot[origin]) {
-    error.textContent = "La cantidad debe ser mayor que cero y no superar el stock disponible.";
-    return;
-  }
-  if (type === "retiro" && !reason) {
-    error.textContent = "Indica el motivo del retiro.";
-    return;
-  }
-
-  lot[origin] -= quantity;
-  if (type === "traslado") lot.sala += quantity;
-  current.movements.unshift({ code: lot.code, product: lot.product, type, origin, quantity, reason, date: Date.now() });
   try {
-    localStorage.setItem(storageKey, JSON.stringify(current));
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lotId: Number(byId("movement-lot").value),
+        type,
+        origin: byId("movement-origin").value,
+        quantity: byId("movement-quantity").valueAsNumber,
+        reason: byId("movement-reason").value,
+      }),
+    });
+    if (!response.ok) {
+      if (response.status === 409) {
+        await loadInventory();
+        updateMovementForm();
+      }
+      const result = await response.json();
+      error.textContent = result.message;
+      return;
+    }
+    dialog.close();
+    try {
+      await loadInventory();
+      byId("feedback").textContent = "Movimiento registrado en MySQL.";
+    } catch {
+      byId("feedback").textContent = "Movimiento registrado. Recarga la página para actualizar el saldo.";
+    }
   } catch {
-    error.textContent = "El navegador no pudo guardar el movimiento.";
-    return;
+    error.textContent = "No se pudo confirmar el movimiento. Revisa el historial antes de reintentar.";
+  } finally {
+    saving = false;
+    submitButton.disabled = Number(byId("movement-quantity").max) <= 0;
   }
-  state = current;
-  dialog.close();
-  byId("feedback").textContent = (type === "traslado" ? "Traslado" : "Retiro") + " registrado para el lote " + lot.code + ".";
-  render();
-});
-
-window.addEventListener("storage", (event) => {
-  if (event.key !== storageKey && event.key !== null) return;
-  state = loadDemo();
-  if (dialog.open) updateMovementForm();
-  render();
 });
 
 render();
+loadInventory().catch((error) => {
+  byId("feedback").textContent = error.message;
+});

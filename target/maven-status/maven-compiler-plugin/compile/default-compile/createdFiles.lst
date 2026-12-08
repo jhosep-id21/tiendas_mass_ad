@@ -1,3 +1,9 @@
 com\mass\inventario\config\ConexionBD.class
-com\mass\inventario\JakartaRestConfiguration.class
+com\mass\inventario\dao\InventarioDAO$Movimiento.class
+com\mass\inventario\dao\InventarioDAO$Lote.class
 com\mass\inventario\resources\JakartaEE10Resource.class
+com\mass\inventario\dao\InventarioDAO$Inventario.class
+com\mass\inventario\JakartaRestConfiguration.class
+com\mass\inventario\controlador\InventarioServlet$Solicitud.class
+com\mass\inventario\controlador\InventarioServlet.class
+com\mass\inventario\dao\InventarioDAO.class
