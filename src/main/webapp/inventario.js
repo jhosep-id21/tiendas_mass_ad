@@ -2,6 +2,8 @@
 
 const byId = (id) => document.getElementById(id);
 const locations = { almacen: "Almacén", sala: "Sala" };
+const movementLabels = { traslado: "Traslado a sala", devolucion: "Devolución al almacén", retiro: "Retiro" };
+const destinationLabels = { ALMACEN: locations.almacen, SALA: locations.sala, MERMA: "Merma" };
 const dateFormat = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "America/Lima" });
 const numberFormat = new Intl.NumberFormat("es-PE");
 const alertDays = 15;
@@ -55,7 +57,7 @@ const screens = {
   },
   movimientos: {
     title: "Movimientos",
-    summary: "Consulta los traslados a sala y los retiros registrados.",
+    summary: "Consulta los traslados, las devoluciones al almacén y los retiros registrados.",
     heading: "Historial de movimientos",
     detail: "Los movimientos más recientes aparecen primero.",
   },
@@ -96,10 +98,10 @@ function render() {
   let rows;
 
   if (view === "movimientos") {
-    appendRow(head, ["Producto", "Lote", "Operación", "Origen", "Cantidad", "Motivo", "Fecha"], "th");
+    appendRow(head, ["Producto", "Lote", "Operación", "Origen", "Destino", "Cantidad", "Motivo", "Fecha"], "th");
     rows = state.movements.map((move) => [
-      move.product, move.code, move.type === "traslado" ? "Traslado a sala" : "Retiro",
-      locations[move.origin], move.quantity, move.reason || "—", dateFormat.format(move.date),
+      move.product, move.code, movementLabels[move.type],
+      locations[move.origin], destinationLabels[move.destination] ?? "-", move.quantity, move.reason || "—", dateFormat.format(move.date),
     ]);
   } else {
     appendRow(head, ["Producto", "Lote", "Vencimiento", "Almacén", "Sala", "Estado"], "th");
@@ -129,9 +131,10 @@ function render() {
 }
 
 function updateMovementForm() {
-  const isRetirement = byId("movement-type").value === "retiro";
+  const type = byId("movement-type").value;
+  const isRetirement = type === "retiro";
   const origin = byId("movement-origin");
-  if (!isRetirement) origin.value = "almacen";
+  if (!isRetirement) origin.value = type === "devolucion" ? "sala" : "almacen";
   origin.disabled = !isRetirement;
   byId("reason-label").hidden = !isRetirement;
   byId("movement-reason").required = isRetirement;
@@ -159,10 +162,7 @@ byId("new-movement").addEventListener("click", () => {
     new Option(lot.product + " · " + lot.code, String(lot.id))));
   const withStockInWarehouse = lots.find((lot) => lot.almacen > 0);
   if (withStockInWarehouse) byId("movement-lot").value = String(withStockInWarehouse.id);
-  else {
-    byId("movement-type").value = "retiro";
-    byId("movement-origin").value = "sala";
-  }
+  else byId("movement-type").value = "devolucion";
   updateMovementForm();
   dialog.showModal();
 });

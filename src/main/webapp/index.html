@@ -46,7 +46,7 @@
   <dialog id="movement-dialog" aria-labelledby="dialog-title">
     <form id="movement-form">
       <div class="dialog-header"><h2 id="dialog-title">Registrar movimiento</h2><button type="button" id="close-dialog" aria-label="Cerrar">×</button></div>
-      <label>Operación<select id="movement-type"><option value="traslado">Traslado a sala</option><option value="retiro">Retiro de mercadería</option></select></label>
+      <label>Operación<select id="movement-type"><option value="traslado">Traslado a sala</option><option value="devolucion">Devolver al almacén</option><option value="retiro">Retiro de mercadería</option></select></label>
       <label>Lote<select id="movement-lot" required></select></label>
       <label>Ubicación de origen<select id="movement-origin"><option value="almacen">Almacén</option><option value="sala">Sala</option></select></label>
       <label>Cantidad<input id="movement-quantity" type="number" min="1" step="1" required></label>

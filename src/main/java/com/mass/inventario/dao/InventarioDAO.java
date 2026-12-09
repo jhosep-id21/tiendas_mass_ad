@@ -13,7 +13,7 @@ public final class InventarioDAO {
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
 
     public record Lote(int id, String code, String product, Long expiration, int almacen, int sala) {}
-    public record Movimiento(String code, String product, String type, String origin,
+    public record Movimiento(String code, String product, String type, String origin, String destination,
                              int quantity, String reason, long date) {}
     public record Inventario(List<Lote> lots, List<Movimiento> movements, boolean editable) {}
 
@@ -27,13 +27,16 @@ public final class InventarioDAO {
             ORDER BY p.nombre, l.codigo_lote
             """;
         String historial = """
-            SELECT l.codigo_lote, p.nombre, h.tipo, h.origen, h.cantidad, h.motivo, h.fecha
+            SELECT l.codigo_lote, p.nombre, h.tipo, h.origen, h.destino, h.cantidad, h.motivo, h.fecha
             FROM (
-                SELECT id_lote, 'traslado' AS tipo, ubicacion_origen AS origen,
+                SELECT id_lote,
+                       CASE WHEN ubicacion_origen = 'SALA' AND ubicacion_destino = 'ALMACEN'
+                            THEN 'devolucion' ELSE 'traslado' END AS tipo,
+                       ubicacion_origen AS origen, ubicacion_destino AS destino,
                        cantidad, NULL AS motivo, fecha, id_movimiento AS id
                 FROM movimiento WHERE tipo = 'TRASLADO'
                 UNION ALL
-                SELECT id_lote, 'retiro', ubicacion, cantidad, motivo, fecha, id_retiro
+                SELECT id_lote, 'retiro', ubicacion, 'MERMA', cantidad, motivo, fecha, id_retiro
                 FROM retiro
             ) h JOIN lote l ON l.id_lote = h.id_lote
                 JOIN producto p ON p.id_producto = l.id_producto
@@ -57,7 +60,8 @@ public final class InventarioDAO {
                 while (filas.next()) {
                     movimientos.add(new Movimiento(filas.getString(1), filas.getString(2),
                             filas.getString(3), filas.getString(4).toLowerCase(java.util.Locale.ROOT),
-                            filas.getInt(5), filas.getString(6), filas.getTimestamp(7).getTime()));
+                            filas.getString(5),
+                            filas.getInt(6), filas.getString(7), filas.getTimestamp(8).getTime()));
                 }
             }
             cn.commit();
@@ -65,7 +69,8 @@ public final class InventarioDAO {
         return new Inventario(stock, movimientos, editable);
     }
 
-    public boolean registrar(int lote, int usuario, boolean retiro, String origen, int cantidad,
+    public boolean registrar(int lote, int usuario, boolean retiro, String origen, String destino,
+                             int cantidad,
                              String motivo) throws SQLException {
         String descontar = """
             UPDATE existencia SET cantidad = cantidad - ?
@@ -74,6 +79,16 @@ public final class InventarioDAO {
         try (Connection cn = ConexionBD.obtenerConexion()) {
             cn.setAutoCommit(false);
             try {
+                // Bloquea el lote para que los traslados en ambos sentidos se ejecuten en orden.
+                try (var consulta = cn.prepareStatement("SELECT id_lote FROM lote WHERE id_lote = ? FOR UPDATE")) {
+                    consulta.setInt(1, lote);
+                    try (var fila = consulta.executeQuery()) {
+                        if (!fila.next()) {
+                            cn.rollback();
+                            return false;
+                        }
+                    }
+                }
                 if (ejecutar(cn, descontar, cantidad, lote, origen, cantidad) == 0) {
                     cn.rollback();
                     return false;
@@ -85,16 +100,16 @@ public final class InventarioDAO {
                         """, lote, usuario, origen, cantidad, motivo);
                 } else {
                     ejecutar(cn, """
-                        INSERT INTO existencia (id_lote, ubicacion, cantidad) VALUES (?, 'SALA', ?)
+                        INSERT INTO existencia (id_lote, ubicacion, cantidad) VALUES (?, ?, ?)
                         ON DUPLICATE KEY UPDATE cantidad = cantidad + ?
-                        """, lote, cantidad, cantidad);
+                        """, lote, destino, cantidad, cantidad);
                 }
                 ejecutar(cn, """
                     INSERT INTO movimiento (id_lote, id_usuario, tipo, ubicacion_origen,
                                             ubicacion_destino, cantidad)
                     VALUES (?, ?, ?, ?, ?, ?)
                     """, lote, usuario, retiro ? "RETIRO" : "TRASLADO", origen,
-                        retiro ? "MERMA" : "SALA", cantidad);
+                        destino, cantidad);
                 cn.commit();
                 return true;
             } catch (SQLException ex) {

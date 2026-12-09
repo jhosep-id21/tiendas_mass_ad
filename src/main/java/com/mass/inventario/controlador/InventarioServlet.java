@@ -55,12 +55,15 @@ public final class InventarioServlet extends HttpServlet {
             datos = null;
         }
         if (datos == null || datos.lotId() <= 0 || datos.quantity() <= 0
-                || !("retiro".equals(datos.type()) || "traslado".equals(datos.type()))) {
+                || !("retiro".equals(datos.type()) || "traslado".equals(datos.type())
+                    || "devolucion".equals(datos.type()))) {
             responder(resp, 400, Map.of("message", "Revisa el lote, la operación y la cantidad."));
             return;
         }
         boolean retiro = "retiro".equals(datos.type());
-        String origen = retiro ? datos.origin() : "almacen";
+        boolean devolucion = "devolucion".equals(datos.type());
+        String origen = retiro ? datos.origin() : (devolucion ? "sala" : "almacen");
+        String destino = retiro ? "MERMA" : (devolucion ? "ALMACEN" : "SALA");
         String motivo = datos.reason() == null ? "" : datos.reason().strip();
         if (retiro && (!("almacen".equals(origen) || "sala".equals(origen))
                 || motivo.isEmpty() || motivo.length() > 100)) {
@@ -69,7 +72,7 @@ public final class InventarioServlet extends HttpServlet {
         }
         try {
             if (!dao.registrar(datos.lotId(), usuario, retiro, origen.toUpperCase(Locale.ROOT),
-                    datos.quantity(), motivo)) {
+                    destino, datos.quantity(), motivo)) {
                 responder(resp, 409, Map.of("message", "El lote no tiene stock suficiente en esa ubicación."));
                 return;
             }
